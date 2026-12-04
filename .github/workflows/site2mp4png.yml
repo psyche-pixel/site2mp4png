@@ -3,21 +3,21 @@ on:
   workflow_dispatch:
     inputs:
       url:
-        description: "Index URL (can be nested, e.g. https://example.com/client/site/)"
+        description: "Index URL (https://...)"
         required: true
       mode:
-        description: "mobile or desktop"
-        default: "mobile"
+        description: "desktop, mobile or both"
+        default: "both"
         type: choice
-        options: [mobile, desktop]
+        options: [both, desktop, mobile]
       dashboard_url:
-        description: "Dashboard/login URL (optional - auto-detected if blank)"
+        description: "Dashboard/login URL (optional)"
         required: false
       dashboard_user:
-        description: "Dashboard username/email (blank = use secret DASH_USER)"
+        description: "Dashboard username/email (blank = secret DASH_USER)"
         required: false
       dashboard_password:
-        description: "Dashboard password (blank = use secret DASH_PASS)"
+        description: "Dashboard password (blank = secret DASH_PASS)"
         required: false
 
 permissions:
@@ -27,6 +27,10 @@ jobs:
   capture:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(inputs.mode == 'both' && '["desktop","mobile"]' || format('["{0}"]', inputs.mode)) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -39,7 +43,7 @@ jobs:
       - name: Capture
         env:
           URL: ${{ inputs.url }}
-          MODE: ${{ inputs.mode }}
+          MODE: ${{ matrix.mode }}
           DASH_URL: ${{ inputs.dashboard_url }}
           DASH_USER: ${{ inputs.dashboard_user || secrets.DASH_USER }}
           DASH_PASS: ${{ inputs.dashboard_password || secrets.DASH_PASS }}
@@ -47,10 +51,9 @@ jobs:
           [ -n "$DASH_PASS" ] && echo "::add-mask::$DASH_PASS"
           python scripts/site2mp4.py
 
-      - name: Upload results (private to repo collaborators)
+      - name: Upload results
         uses: actions/upload-artifact@v4
         with:
-          name: site2mp4-results
+          name: site2mp4-results-${{ matrix.mode }}
           path: site2mp4-results.zip
           retention-days: 7
-          
